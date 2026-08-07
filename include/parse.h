@@ -79,6 +79,31 @@ int add_employee(struct dbheader_t *dbhdr, struct employee_t *employees,
                  char *addstring);
 
 /*
+ * Deletes a employee from the database
+ *
+ * dbhdr - struct which contains the database header values
+ * employees - array of struct which contains the existing employee details
+ * fetched from the database file
+ * delstring - Name of the employee to delete
+ *
+ * Returns STATUS_SUCCESS on success, on error rteurns STATUS_ERROR.
+ */
+int delete_employee(struct dbheader_t *dbhdr, struct employee_t **employees,
+                    char *employee_name);
+
+/*
+ * Update hours worked by a employee
+ *
+ * dbhdr - struct which contains the database header values
+ * employees - array of struct which contains the existing employee details
+ * fetched from the database file
+ * hourstring - Name of Employee and new working hours separated by ","
+ *
+ * Returns STATUS_SUCCESS on success, on error rteurns STATUS_ERROR.
+ */
+int update_employee_hours(struct dbheader_t *dbhdr,
+                          struct employee_t *employees, char *hourstring);
+/*
  * List all the employeees and their details
  *
  * dbhdr - struct which contains the database header values

@@ -1,5 +1,5 @@
 #include <arpa/inet.h>
-#include <netinet/in.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +18,106 @@ void list_employees(struct dbheader_t *dbhdr, struct employee_t *employees) {
         printf("\tAddress : %s\n", employees[i].address);
         printf("\tHours : %d\n", employees[i].hours);
     }
+}
+
+int update_employee_hours(struct dbheader_t *dbhdr,
+                          struct employee_t *employees, char *hourstring) {
+
+    // updates to true when employee is founnd in the database
+    bool employee_found = false;
+
+    // splits and assigns the employee name and hours
+    char *employee_name = strtok(hourstring, ",");
+    int hours = atoi(strtok(NULL, ","));
+
+    // Checks whether the hours entered is valid
+    if (hours == 0) {
+        fprintf(
+            stderr,
+            "Invalid working hours enetered, should be integer and not zero\n");
+        return STATUS_ERROR;
+    }
+
+    // Compares each employees name value with employee name which need to be
+    // deleted
+    for (int i = 0; i < dbhdr->count; i++) {
+        // Case sensitive comparison upto atmost 128 bytes
+        if (strncmp(employees[i].name, employee_name, 128) == 0) {
+            // if employee is present updates the working hours
+            employees[i].hours = hours;
+            employee_found = true;
+            break;
+        }
+    }
+
+    // Checks if the employee was found and hours was updated.
+    if (employee_found == false) {
+        printf("There is no employee named %s in the database.\n",
+               employee_name);
+        return STATUS_ERROR;
+    }
+
+    return STATUS_SUCCESS;
+}
+
+int delete_employee(struct dbheader_t *dbhdr, struct employee_t **employees,
+                    char *employee_name) {
+
+    // Updates if employee is present in the database
+    int employee_index;
+    bool employee_found = false;
+
+    // Temporary struct pointer to store the address of employees
+    // It is choosen beacuse we need to reallocate the allocated space if a
+    // employee is removed. if return value of realloc is directly assigned to
+    // employees, if realloc failed then the employees will point to NULL and we
+    // will lost the employee details.
+    struct employee_t *temp_employees = *employees;
+
+    // Compares each employees name value with employee name which need to be
+    // updated
+    for (int i = 0; i < dbhdr->count; i++) {
+        if (strncmp(temp_employees[i].name, employee_name, 128) == 0) {
+
+            employee_index = i;
+            employee_found = true;
+            break;
+        }
+    }
+
+    // Checks if the employee was found
+    if (employee_found == false) {
+        printf("There is no employee named %s in the database.\n",
+               employee_name);
+        return STATUS_ERROR;
+    }
+
+    // Shifts all employees after the employee that needs to be deleted one
+    // place backward. Which means, suppose employee 2 is being deleted then
+    // employee 3 will become employee 2, employee 4 will become employee 3 and
+    // so on. Index of the all employees after the deleted employee will be
+    // reduced by 1. Index of employees before the deleted employee will be
+    // same.
+    for (int i = employee_index; i < dbhdr->count - 1; i++) {
+        temp_employees[i] = temp_employees[i + 1];
+    }
+
+    // Decrements the employee count after deletion
+    dbhdr->count--;
+
+    // frees the excessive memory needed for the deleted employee by
+    // reallocating memory
+    temp_employees =
+        realloc(temp_employees, dbhdr->count * (sizeof(struct employee_t)));
+    if (temp_employees == NULL) {
+        perror("realloc");
+        return STATUS_ERROR;
+    }
+
+    // Assigns the address of the reallocated memory to the employees pointer
+    *employees = temp_employees;
+
+    return STATUS_SUCCESS;
 }
 
 int add_employee(struct dbheader_t *dbhdr, struct employee_t *employees,
@@ -96,6 +196,11 @@ int output_file(int fd, struct dbheader_t *dbhdr,
     // since the dbhdr->count is converted from host endian to
     // network endian before writing
     int employee_count = dbhdr->count;
+
+    // If employees were deleted the filesize of the database file remains the
+    // same. Inorder to shrink the filesize after deletion ftruncate is used.
+    ftruncate(fd, sizeof(struct dbheader_t) +
+                      employee_count * sizeof(struct employee_t));
 
     // Converts the database header value from host endian to
     // network endian for storing in disk

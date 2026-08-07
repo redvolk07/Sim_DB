@@ -10,19 +10,34 @@
 
 // Displays the usage message
 void print_usage(char *argv[]) {
-    printf("Usage: %s -n -f <database file>\n", argv[0]);
+    printf("Usage: %s -n -f <database file> -a <Employee Details> -d <Employee "
+           "name> -l\n",
+           argv[0]);
     printf("\t -n - create new database file\n");
     printf("\t -f - (required) path to database file\n");
+    printf("\t -a - Employee name,address,hours worked separated by ',' \n");
+    printf("\t -d - Name of the employee to delete\n");
+    printf("\t -u - Name of the employee to be updated, hours Worked separated "
+           "by ',' \n");
+    printf("\t -l - List the employees in the database file\n");
+}
+
+void free_allocated(struct dbheader_t *dbhdr, struct employee_t *employees) {
+    free(dbhdr);
+    free(employees);
 }
 
 int main(int argc, char *argv[]) {
 
     char *filepath = NULL;
     char *addstring = NULL;
+    char *delstring = NULL;
+    char *hourstring = NULL;
 
     bool newfile = false;
     bool list = false;
 
+    int hours_worked;
     int c;
     int dbfd;
 
@@ -31,7 +46,7 @@ int main(int argc, char *argv[]) {
 
     // To parse command line options.
     // getopt returns -1 if all command line options have been parsed
-    while ((c = getopt(argc, argv, "nf:a:l")) != -1) {
+    while ((c = getopt(argc, argv, "nf:a:d:u:l")) != -1) {
         switch (c) {
         case 'n':
             newfile = true;
@@ -42,11 +57,17 @@ int main(int argc, char *argv[]) {
         case 'a':
             addstring = optarg;
             break;
+        case 'd':
+            delstring = optarg;
+            break;
+        case 'u':
+            hourstring = optarg;
+            break;
         case 'l':
             list = true;
             break;
         default:
-            fprintf(stderr, "Unknown Option - %c\n", c);
+            print_usage(argv);
             return -1;
         }
     }
@@ -103,13 +124,37 @@ int main(int argc, char *argv[]) {
     // and reallocates the memory for accomodating the new employee
     if (addstring) {
         dbhdr->count++;
-        employees =
+        struct employee_t *temp =
             realloc(employees, dbhdr->count * (sizeof(struct employee_t)));
         if (employees == NULL) {
             perror("realloc");
+            // frees the alloacted memory blocks
+            free_allocated(dbhdr, employees);
             return -1;
         }
+        employees = temp;
         add_employee(dbhdr, employees, addstring);
+    }
+
+    // If a delete employee option is specified, the employee name is given to
+    // the delete function
+    if (delstring) {
+        if (delete_employee(dbhdr, &employees, delstring) == STATUS_ERROR) {
+            fprintf(stderr, "Delete operation failed.\n");
+            return -1;
+        }
+    }
+
+    // If a update employee working hour option is specified, the employee name
+    // along with the new working hours separated by "," is given to the update
+    // function
+    if (hourstring) {
+        if (update_employee_hours(dbhdr, employees, hourstring) ==
+            STATUS_ERROR) {
+            fprintf(stderr, "Update operation failed.\n");
+            free_allocated(dbhdr, employees);
+            return -1;
+        }
     }
 
     // If list option is specified, it lists the employee details
@@ -120,6 +165,8 @@ int main(int argc, char *argv[]) {
     // writes the modified employee header and employees details to the
     // database file
     output_file(dbfd, dbhdr, employees);
+
+    free_allocated(dbhdr, employees);
 
     return 0;
 }
